@@ -1,0 +1,1867 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enhanced Data Lineage Visualization</title>
+    <style>
+        /* [CSS styles remain the same as in original code] */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f5f5f5;
+            user-select: none;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+        
+        .lineage-container {
+            position: relative;
+            width: 6800px;
+            min-height: 800px;
+            margin: 0;
+            background-color: transparent;
+            border-radius: 8px;
+            overflow: visible;
+            padding: 20px;
+            box-sizing: border-box;
+            transform-origin: 0 0;
+            transition: none;
+        }
+        
+        /* [All other CSS classes remain the same] */
+        /* Unified toolbar — replaces all three position:fixed panels */
+        .graph-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 10px;
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(8px);
+            border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+            height: 48px;
+            box-sizing: border-box;
+            flex-shrink: 0;
+            gap: 6px;
+            z-index: 1000;
+        }
+
+        .toolbar-left, .toolbar-right {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: nowrap;
+        }
+        
+        .control-btn {
+            background-color: #2196F3;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 13px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            transition: background-color 0.2s ease;
+            white-space: nowrap;
+        }
+        
+        .control-btn:hover {
+            background-color: #1976D2;
+        }
+        
+        .control-btn.active {
+            background-color: #1976D2;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+        
+        .control-btn.reset {
+            background-color: #FF9800;
+        }
+        
+        .control-btn.reset:hover {
+            background-color: #F57C00;
+        }
+        
+        .control-btn.zoom {
+            background-color: #4CAF50;
+            min-width: 40px;
+        }
+        
+        .control-btn.zoom:hover {
+            background-color: #45a049;
+        }
+        
+        .control-btn.pan {
+            background-color: #9C27B0;
+        }
+        
+        .control-btn.pan:hover {
+            background-color: #7B1FA2;
+        }
+        
+        .zoom-level {
+            background-color: #666;
+            color: white;
+            padding: 4px 8px;
+            border-radius: 5px;
+            font-size: 11px;
+            display: flex;
+            align-items: center;
+            min-width: 50px;
+            justify-content: center;
+        }
+        
+        .lineage-wrapper {
+            position: relative;
+            width: 100%;
+            flex: 1;
+            overflow: auto;
+            border: 2px dashed #ccc;
+            border-radius: 0;
+            background-color: #ffffff;
+            background-image: radial-gradient(circle, #cccccc 1px, transparent 1px);
+            background-size: 20px 20px;
+            cursor: default;
+        }
+        
+        .lineage-wrapper.pan-mode {
+            cursor: move;
+        }
+        
+        .lineage-wrapper.pan-mode .resize-handle {
+            opacity: 0.3;
+            pointer-events: none;
+        }
+        
+        .lineage-wrapper.panning {
+            cursor: move;
+        }
+        
+        .lineage-wrapper::-webkit-scrollbar {
+            width: 12px;
+            height: 12px;
+        }
+        
+        .lineage-wrapper::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 6px;
+        }
+        
+        .lineage-wrapper::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 6px;
+        }
+        
+        .lineage-wrapper::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+        
+        .lineage-wrapper::-webkit-scrollbar-corner {
+            background: #f1f1f1;
+        }
+        
+        .disclaimer {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            background: none;
+            border: none;
+            color: #666;
+            padding: 0;
+            border-radius: 0;
+            font-size: 12px;
+            font-weight: 500;
+            z-index: 100;
+            box-shadow: none;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 120px;
+        }
+        
+        .disclaimer::before {
+            content: "";
+            font-size: 12px;
+        }
+        
+        .legend {
+            position: absolute;
+            bottom: 40px;
+            left: 15px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            backdrop-filter: blur(10px);
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 12px;
+        }
+        
+        .legend-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+            margin-right: 8px;
+            border: 1px solid #ddd;
+        }
+        
+        .legend-item.intermediate-target .legend-color {
+            background: linear-gradient(135deg, #FF9800, #F57C00);
+            border-color: #FF9800;
+        }
+        
+        .legend-item.end-target .legend-color {
+            background: linear-gradient(135deg, #9C27B0, #7B1FA2);
+            border-color: #9C27B0;
+        }
+        
+        .legend-item.transformations .legend-color {
+            background: linear-gradient(90deg, #2196F3 0%, #E91E63 15%, #4CAF50 30%, #00BCD4 45%, #795548 60%, #607D8B 75%, #F44336 90%, #FFEB3B 100%);
+            border-color: #2196F3;
+        }
+        
+        .table-box {
+            position: absolute;
+            background: linear-gradient(135deg, #8BC34A, #689F38);
+            border: 2px solid #689F38;
+            border-radius: 8px;
+            min-width: 200px;
+            max-width: 250px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            transition: all 0.2s ease;
+            cursor: move;
+            z-index: 2;
+        }
+        
+        .table-box:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+        }
+        
+        .table-box.dragging {
+            transform: rotate(2deg);
+            z-index: 1000;
+        }
+        
+        .table-box.intermediate-target {
+            background: linear-gradient(135deg, #FF9800, #F57C00);
+            border-color: #FF9800;
+        }
+        
+        .table-box.end-target {
+            background: linear-gradient(135deg, #9C27B0, #7B1FA2);
+            border-color: #9C27B0;
+        }
+        
+        .table-header {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 10px 12px;
+            font-weight: bold;
+            color: white;
+            border-radius: 6px 6px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .table-body {
+            padding: 8px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 0 0 6px 6px;
+            max-height: 300px;
+            min-height: 60px;
+            overflow-y: auto;
+            position: relative;
+        }
+        
+        .table-body.collapsed {
+            display: none;
+        }
+        
+        .resize-handle {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 8px;
+            background: rgba(0, 0, 0, 0.1);
+            cursor: ns-resize;
+            border-radius: 0 0 6px 6px;
+            transition: background-color 0.2s ease;
+        }
+        
+        .resize-handle:hover {
+            background: rgba(0, 0, 0, 0.2);
+        }
+        
+        .resize-handle::after {
+            content: '';
+            position: absolute;
+            bottom: 2px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 20px;
+            height: 2px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 1px;
+        }
+        
+        .table-box.resizing {
+            user-select: none;
+        }
+        
+        .table-box.resizing .table-body {
+            transition: none;
+        }
+        
+        .column-item {
+            padding: 4px 8px;
+            margin: 2px 0;
+            background: #f8f9fa;
+            border-radius: 4px;
+            font-size: 12px;
+            color: #333;
+            border-left: 3px solid transparent;
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+        
+        .column-item:hover {
+            background: #e3f2fd;
+            border-left-color: #2196F3;
+        }
+        
+        .column-item.highlighted {
+            background: #e3f3fc;
+            border-left-color: #4fa3d1;
+            font-weight: bold;
+        }
+        
+        .transformation-box {
+            position: absolute;
+            background: linear-gradient(135deg, #2196F3, #1976D2);
+            border: 2px solid #1976D2;
+            border-radius: 8px;
+            min-width: 140px;
+            max-width: 180px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            transition: all 0.2s ease;
+            cursor: move;
+            z-index: 2;
+        }
+        
+        .transformation-box:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+        }
+        
+        .transformation-box.dragging {
+            transform: rotate(2deg);
+            z-index: 1000;
+        }
+        
+        .transformation-header {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 8px 10px;
+            font-weight: bold;
+            color: white;
+            border-radius: 6px 6px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+        }
+        
+        .transformation-body {
+            padding: 6px 8px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 0 0 6px 6px;
+            font-size: 11px;
+            color: #333;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+        
+        .transformation-body.collapsed {
+            display: none;
+        }
+        
+        .transform-icon {
+            margin-right: 6px;
+            font-size: 14px;
+        }
+        
+        .transform-type {
+            flex: 1;
+            font-size: 11px;
+        }
+        
+        .transform-conditions {
+            margin-bottom: 6px;
+            padding: 4px;
+            background: #f8f9fa;
+            border-radius: 3px;
+            font-size: 10px;
+        }
+        
+        .collapse-btn {
+            background: none;
+            border: none;
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            padding: 2px 6px;
+            border-radius: 3px;
+            transition: background-color 0.2s ease;
+        }
+        
+        .collapse-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .arrows-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+        
+        .arrow-path {
+            fill: none;
+            stroke: #b0b8c4;
+            stroke-width: 1.5;
+            transition: all 0.2s ease;
+        }
+        
+        .arrow-path.highlighted {
+            stroke: #4fa3d1;
+            stroke-width: 2.5;
+        }
+        
+        .arrow-path.dimmed {
+            stroke: #e0e0e0;
+            stroke-width: 1;
+        }
+        
+        .arrow-marker {
+            fill: #b0b8c4;
+            transition: fill 0.2s ease;
+        }
+        
+        .arrow-marker.highlighted {
+            fill: #4fa3d1;
+        }
+        
+        .arrow-marker.transformation-flow {
+            fill: #90caf9;
+        }
+        
+        .table-box.node-highlight {
+            border-color: #4fa3d1;
+            box-shadow: 0 0 14px rgba(79, 163, 209, 0.45);
+        }
+        
+        .transformation-box.node-highlight {
+            border-color: #4fa3d1;
+            box-shadow: 0 0 14px rgba(79, 163, 209, 0.45);
+        }
+        
+        .table-box.dimmed, .transformation-box.dimmed {
+            opacity: 0.3;
+        }
+        
+        /* Transformation type colors */
+        .transform-filter {
+            background: linear-gradient(135deg, #2196F3, #1976D2);
+            border-color: #2196F3;
+        }
+        
+        .transform-join {
+            background: linear-gradient(135deg, #E91E63, #C2185B);
+            border-color: #E91E63;
+        }
+        
+        .transform-expression {
+            background: linear-gradient(135deg, #4CAF50, #388E3C);
+            border-color: #4CAF50;
+        }
+        
+        .transform-aggregation {
+            background: linear-gradient(135deg, #00BCD4, #0097A7);
+            border-color: #00BCD4;
+        }
+        
+        .transform-groupby {
+            background: linear-gradient(135deg, #795548, #5D4037);
+            border-color: #795548;
+        }
+        
+        .transform-unnest {
+            background: linear-gradient(135deg, #607D8B, #455A64);
+            border-color: #607D8B;
+        }
+        
+        .transform-order {
+            background: linear-gradient(135deg, #F44336, #D32F2F);
+            border-color: #F44336;
+        }
+        
+        .transform-rename {
+            background: linear-gradient(135deg, #FFEB3B, #F57F17);
+            border-color: #FFEB3B;
+        }
+        
+        .transform-union {
+            background: linear-gradient(135deg, #3F51B5, #303F9F);
+            border-color: #3F51B5;
+        }
+        
+        .transform-default {
+            background: linear-gradient(135deg, #673AB7, #512DA8);
+            border-color: #673AB7;
+        }
+        
+        /* Intermediate transformation styling - adds orange border while keeping type color */
+        .transformation-box.intermediate-transform {
+            border: 3px solid #FF9800 !important;
+            box-shadow: 0 0 10px rgba(255, 152, 0, 0.3);
+        }
+        
+        .collapse-control-panel {
+            display: contents;
+        }
+        
+        .control-panel-btn {
+            padding: 6px 12px;
+            font-size: 11px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            background: #2196F3;
+            color: white;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+            white-space: nowrap;
+        }
+        
+        .control-panel-btn:hover {
+            background-color: #1976D2;
+        }
+        
+        .toggle-transforms-panel {
+            display: contents;
+        }
+
+        .toggle-transforms-btn {
+            background-color: #FF5722;
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 11px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            transition: background-color 0.2s ease;
+            white-space: nowrap;
+        }
+
+        .toggle-transforms-btn:hover {
+            background-color: #E64A19;
+        }
+    </style>
+</head>
+<body>
+    <div class="graph-toolbar">
+        <div class="toolbar-left">
+            <div class="collapse-control-panel">
+                <button class="control-panel-btn" id="toggle-tables-btn" onclick="toggleTables()">Collapse Tables</button>
+                <button class="control-panel-btn" id="toggle-transforms-btn-collapse" onclick="toggleTransforms()">Expand Transforms</button>
+            </div>
+            <div class="toggle-transforms-panel">
+                <button class="toggle-transforms-btn" id="toggle-transforms-btn" onclick="toggleTransformationsView()" title="Toggle Transformations">🔧 Show Transforms</button>
+            </div>
+        </div>
+        <div class="toolbar-right">
+            <button class="control-btn" id="select-btn" onclick="setSelectMode()" title="Select Mode (Move Tables)">👆🏻</button>
+            <button class="control-btn pan" id="pan-btn" onclick="setPanMode()" title="Pan Mode (Move View)">✋</button>
+            <button class="control-btn zoom" onclick="zoomIn()" title="Zoom In">🔍+</button>
+            <button class="control-btn zoom" onclick="zoomOut()" title="Zoom Out">🔍−</button>
+            <div class="zoom-level" id="zoom-level">50%</div>
+            <button class="control-btn reset" onclick="resetLayout()">🔄 Reset Layout</button>
+        </div>
+    </div>
+    
+    <div class="lineage-wrapper" id="lineage-wrapper-78dfa12f">
+        <div class="lineage-container" id="lineage-78dfa12f">
+            <div class="disclaimer">
+                <span style="color:red;font-weight:bold;">*</span> indicates potential PII fields
+            </div>
+            <div class="legend">
+                <div class="legend-item">
+                    <div class="legend-color" style="background: linear-gradient(135deg, #8BC34A, #689F38);"></div>
+                    <span>Source Tables</span>
+                </div>
+                <div class="legend-item transformations">
+                    <div class="legend-color transformations"></div>
+                    <span>Transformations</span>
+                </div>
+                <div class="legend-item intermediate-target">
+                    <div class="legend-color intermediate-target"></div>
+                    <span>Intermediate Table</span>
+                </div>
+                <div class="legend-item end-target">
+                    <div class="legend-color end-target"></div>
+                    <span>End Target Table</span>
+                </div>
+            </div>
+            <svg class="arrows-svg" id="arrows-78dfa12f">
+                <defs>
+                    <marker id="arrowhead-78dfa12f" markerWidth="10" markerHeight="7" 
+                            refX="9" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
+                        <polygon points="0 0, 10 3.5, 0 7" class="arrow-marker" />
+                    </marker>
+                    <marker id="arrowhead-highlighted-78dfa12f" markerWidth="10" markerHeight="7" 
+                            refX="9" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
+                        <polygon points="0 0, 10 3.5, 0 7" class="arrow-marker highlighted" />
+                    </marker>
+                    <marker id="arrowhead-transformation-78dfa12f" markerWidth="10" markerHeight="7" 
+                            refX="9" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
+                        <polygon points="0 0, 10 3.5, 0 7" class="arrow-marker transformation-flow" />
+                    </marker>
+                </defs>
+            </svg>
+            
+            <div class="table-box" id="source-bigquery-public-data-stackoverflow-posts-78dfa12f" style="left: 50px; top: 80px;" 
+                 data-original-x="50" data-original-y="80" 
+                 data-table-name="bigquery-public-data.stackoverflow.posts" data-table-type="source" data-level="0">
+                <div class="table-header" title="bigquery-public-data.stackoverflow.posts">
+                    posts
+                    <button class="collapse-btn" onclick="toggleTable('source-bigquery-public-data-stackoverflow-posts-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="table-body" id="source-bigquery-public-data-stackoverflow-posts-78dfa12f-body">
+            <div class="column-item" id="source-bigquery-public-data-stackoverflow-posts-78dfa12f-col-0" data-table="bigquery-public-data.stackoverflow.posts" data-column="id">id</div><div class="column-item" id="source-bigquery-public-data-stackoverflow-posts-78dfa12f-col-1" data-table="bigquery-public-data.stackoverflow.posts" data-column="owner_user_id">owner_user_id</div><div class="column-item" id="source-bigquery-public-data-stackoverflow-posts-78dfa12f-col-2" data-table="bigquery-public-data.stackoverflow.posts" data-column="creation_date">creation_date</div><div class="column-item" id="source-bigquery-public-data-stackoverflow-posts-78dfa12f-col-3" data-table="bigquery-public-data.stackoverflow.posts" data-column="score">score</div><div class="column-item" id="source-bigquery-public-data-stackoverflow-posts-78dfa12f-col-4" data-table="bigquery-public-data.stackoverflow.posts" data-column="post_type_id">post_type_id</div>
+                    <div class="resize-handle"></div>
+                </div>
+            </div>
+            
+            <div class="table-box" id="source-bigquery-public-data-stackoverflow-post_history-78dfa12f" style="left: 50px; top: 316px;" 
+                 data-original-x="50" data-original-y="316" 
+                 data-table-name="bigquery-public-data.stackoverflow.post_history" data-table-type="source" data-level="0">
+                <div class="table-header" title="bigquery-public-data.stackoverflow.post_history">
+                    post_history
+                    <button class="collapse-btn" onclick="toggleTable('source-bigquery-public-data-stackoverflow-post_history-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="table-body" id="source-bigquery-public-data-stackoverflow-post_history-78dfa12f-body">
+            <div class="column-item" id="source-bigquery-public-data-stackoverflow-post_history-78dfa12f-col-0" data-table="bigquery-public-data.stackoverflow.post_history" data-column="post_id">post_id</div><div class="column-item" id="source-bigquery-public-data-stackoverflow-post_history-78dfa12f-col-1" data-table="bigquery-public-data.stackoverflow.post_history" data-column="text">text</div><div class="column-item" id="source-bigquery-public-data-stackoverflow-post_history-78dfa12f-col-2" data-table="bigquery-public-data.stackoverflow.post_history" data-column="post_history_type_id">post_history_type_id</div>
+                    <div class="resize-handle"></div>
+                </div>
+            </div>
+            
+            <div class="table-box" id="source-bigquery-public-data-stackoverflow-users-78dfa12f" style="left: 50px; top: 501px;" 
+                 data-original-x="50" data-original-y="501" 
+                 data-table-name="bigquery-public-data.stackoverflow.users" data-table-type="source" data-level="0">
+                <div class="table-header" title="bigquery-public-data.stackoverflow.users">
+                    users
+                    <button class="collapse-btn" onclick="toggleTable('source-bigquery-public-data-stackoverflow-users-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="table-body" id="source-bigquery-public-data-stackoverflow-users-78dfa12f-body">
+            <div class="column-item" id="source-bigquery-public-data-stackoverflow-users-78dfa12f-col-0" data-table="bigquery-public-data.stackoverflow.users" data-column="id">id</div><div class="column-item" id="source-bigquery-public-data-stackoverflow-users-78dfa12f-col-1" data-table="bigquery-public-data.stackoverflow.users" data-column="display_name">display_name</div>
+                    <div class="resize-handle"></div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-filter" id="transform-filter_post_history_tags-78dfa12f" 
+                 style="left: 400px; top: 80px; display: none;" 
+                 data-original-x="400" data-original-y="80" 
+                 data-transform-type="FILTER"
+                 data-transform-id="filter_post_history_tags"
+                 data-inputs='["bigquery-public-data.stackoverflow.post_history"]'
+                 data-outputs='["join_posts_with_history"]'
+                 data-level="1"
+                 title="Filter post_history table with WHERE conditions\nColumn: post_history_type_id\nColumn: text" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">🔍</span>
+                    <span class="transform-type">Filter</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-filter_post_history_tags-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-filter_post_history_tags-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>ph.post_history_type_id = 3<br/>ph.text IS NOT NULL</div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-filter" id="transform-filter_posts_questions-78dfa12f" 
+                 style="left: 400px; top: 235px; display: none;" 
+                 data-original-x="400" data-original-y="235" 
+                 data-transform-type="FILTER"
+                 data-transform-id="filter_posts_questions"
+                 data-inputs='["bigquery-public-data.stackoverflow.posts"]'
+                 data-outputs='["join_posts_with_history"]'
+                 data-level="1"
+                 title="Filter posts table with WHERE conditions\nColumn: post_type_id\nColumn: owner_user_id" data-hidden-y="235">
+                <div class="transformation-header">
+                    <span class="transform-icon">🔍</span>
+                    <span class="transform-type">Filter</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-filter_posts_questions-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-filter_posts_questions-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>p.post_type_id = 1<br/>p.owner_user_id IS NOT NULL</div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-join" id="transform-join_posts_with_history-78dfa12f" 
+                 style="left: 750px; top: 80px; display: none;" 
+                 data-original-x="750" data-original-y="80" 
+                 data-transform-type="INNER JOIN"
+                 data-transform-id="join_posts_with_history"
+                 data-inputs='["filter_posts_questions", "filter_post_history_tags"]'
+                 data-outputs='["create_question_tags_table"]'
+                 data-level="2"
+                 title="Join filtered posts and post_history tables\nColumn: id\nColumn: post_id" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">🔗</span>
+                    <span class="transform-type">Join</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-join_posts_with_history-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-join_posts_with_history-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>p.id = ph.post_id</div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-expression intermediate-transform" id="transform-create_question_tags_table-78dfa12f" 
+                 style="left: 1100px; top: 80px; display: none;" 
+                 data-original-x="1100" data-original-y="80" 
+                 data-transform-type="EXPRESSION"
+                 data-transform-id="create_question_tags_table"
+                 data-inputs='["join_posts_with_history"]'
+                 data-outputs='["question_tags"]'
+                 data-level="3"
+                 title="Final projection with alias and function\nColumn: id\nColumn: text" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">⚙️</span>
+                    <span class="transform-type">Expression</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-create_question_tags_table-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-create_question_tags_table-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>p.id AS question_id<br/>SPLIT(ph.text, ',') AS tags_array</div>
+                </div>
+            </div>
+            
+            <div class="table-box intermediate-target" id="target-question_tags-78dfa12f" style="left: 1450px; top: 80px;" 
+                 data-original-x="1450" data-original-y="80" 
+                 data-table-name="question_tags" data-table-type="target" data-level="4">
+                <div class="table-header" title="question_tags">
+                    question_tags
+                    <button class="collapse-btn" onclick="toggleTable('target-question_tags-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="table-body" id="target-question_tags-78dfa12f-body">
+            <div class="column-item" id="target-question_tags-78dfa12f-col-0" data-table="question_tags" data-column="question_id">question_id</div><div class="column-item" id="target-question_tags-78dfa12f-col-1" data-table="question_tags" data-column="owner_user_id">owner_user_id</div><div class="column-item" id="target-question_tags-78dfa12f-col-2" data-table="question_tags" data-column="creation_date">creation_date</div><div class="column-item" id="target-question_tags-78dfa12f-col-3" data-table="question_tags" data-column="score">score</div><div class="column-item" id="target-question_tags-78dfa12f-col-4" data-table="question_tags" data-column="tags_array">tags_array</div>
+                    <div class="resize-handle"></div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-filter" id="transform-filter_high_score_questions-78dfa12f" 
+                 style="left: 1800px; top: 80px; display: none;" 
+                 data-original-x="1800" data-original-y="80" 
+                 data-transform-type="FILTER"
+                 data-transform-id="filter_high_score_questions"
+                 data-inputs='["question_tags"]'
+                 data-outputs='["aggregate_high_score_users"]'
+                 data-level="5"
+                 title="Filter questions with a score greater than 5\nColumn: score" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">🔍</span>
+                    <span class="transform-type">Filter</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-filter_high_score_questions-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-filter_high_score_questions-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>score > 5</div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-aggregation" id="transform-aggregate_high_score_users-78dfa12f" 
+                 style="left: 2150px; top: 80px; display: none;" 
+                 data-original-x="2150" data-original-y="80" 
+                 data-transform-type="AGGREGATION"
+                 data-transform-id="aggregate_high_score_users"
+                 data-inputs='["filter_high_score_questions"]'
+                 data-outputs='["high_quality_askers"]'
+                 data-level="6"
+                 title="Group by user, count high-scoring questions, and filter for users with at least 5 such questions\nColumn: owner_user_id\nColumn: question_id" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">📈</span>
+                    <span class="transform-type">Aggregate</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-aggregate_high_score_users-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-aggregate_high_score_users-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>GROUP BY owner_user_id<br/>COUNT(question_id) AS high_score_questions<br/>HAVING COUNT(question_id) >= 5</div>
+                </div>
+            </div>
+            
+            <div class="table-box end-target" id="target-high_quality_askers-78dfa12f" style="left: 2500px; top: 80px;" 
+                 data-original-x="2500" data-original-y="80" 
+                 data-table-name="high_quality_askers" data-table-type="target" data-level="7">
+                <div class="table-header" title="high_quality_askers">
+                    high_quality_askers
+                    <button class="collapse-btn" onclick="toggleTable('target-high_quality_askers-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="table-body" id="target-high_quality_askers-78dfa12f-body">
+            <div class="column-item" id="target-high_quality_askers-78dfa12f-col-0" data-table="high_quality_askers" data-column="owner_user_id">owner_user_id</div><div class="column-item" id="target-high_quality_askers-78dfa12f-col-1" data-table="high_quality_askers" data-column="high_score_questions">high_score_questions</div>
+                    <div class="resize-handle"></div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-join" id="transform-join_tags_with_askers-78dfa12f" 
+                 style="left: 2850px; top: 80px; display: none;" 
+                 data-original-x="2850" data-original-y="80" 
+                 data-transform-type="INNER JOIN"
+                 data-transform-id="join_tags_with_askers"
+                 data-inputs='["question_tags", "high_quality_askers"]'
+                 data-outputs='["join_askers_with_users"]'
+                 data-level="8"
+                 title="Join question_tags with high_quality_askers to filter for relevant users\nColumn: owner_user_id" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">🔗</span>
+                    <span class="transform-type">Join</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-join_tags_with_askers-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-join_tags_with_askers-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>qt.owner_user_id = hqa.owner_user_id</div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-join" id="transform-join_askers_with_users-78dfa12f" 
+                 style="left: 3200px; top: 80px; display: none;" 
+                 data-original-x="3200" data-original-y="80" 
+                 data-transform-type="INNER JOIN"
+                 data-transform-id="join_askers_with_users"
+                 data-inputs='["join_tags_with_askers", "bigquery-public-data.stackoverflow.users"]'
+                 data-outputs='["unnest_tags_array"]'
+                 data-level="9"
+                 title="Join with users table to get display names\nColumn: owner_user_id\nColumn: id" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">🔗</span>
+                    <span class="transform-type">Join</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-join_askers_with_users-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-join_askers_with_users-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>qt.owner_user_id = u.id</div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-default" id="transform-unnest_tags_array-78dfa12f" 
+                 style="left: 3550px; top: 80px; display: none;" 
+                 data-original-x="3550" data-original-y="80" 
+                 data-transform-type="CROSS JOIN"
+                 data-transform-id="unnest_tags_array"
+                 data-inputs='["join_askers_with_users"]'
+                 data-outputs='["aggregate_user_tag_stats"]'
+                 data-level="10"
+                 title="Expand tags_array into individual rows for each tag\nColumn: tags_array" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">⚡</span>
+                    <span class="transform-type">Cross Join</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-unnest_tags_array-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-unnest_tags_array-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>UNNEST(qt.tags_array) AS tag</div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-expression intermediate-transform" id="transform-aggregate_user_tag_stats-78dfa12f" 
+                 style="left: 3900px; top: 80px; display: none;" 
+                 data-original-x="3900" data-original-y="80" 
+                 data-transform-type="EXPRESSION"
+                 data-transform-id="aggregate_user_tag_stats"
+                 data-inputs='["unnest_tags_array"]'
+                 data-outputs='["user_tag_year_stats"]'
+                 data-level="11"
+                 title="Final aggregation and projection to target table\nColumn: owner_user_id\nColumn: display_name\nColumn: creation_date\nColumn: tag\nColumn: question_id" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">⚙️</span>
+                    <span class="transform-type">Aggregate</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-aggregate_user_tag_stats-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-aggregate_user_tag_stats-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>qt.owner_user_id<br/>u.display_name<br/>EXTRACT(YEAR FROM qt.creation_date) AS year<br/>TRIM(tag) AS tag_name<br/>COUNT(qt.question_id) AS questions_in_tag_year<br/>GROUP BY qt.owner_user_id, u.display_name, year, tag_name</div>
+                </div>
+            </div>
+            
+            <div class="table-box intermediate-target" id="target-user_tag_year_stats-78dfa12f" style="left: 4250px; top: 80px;" 
+                 data-original-x="4250" data-original-y="80" 
+                 data-table-name="user_tag_year_stats" data-table-type="target" data-level="12">
+                <div class="table-header" title="user_tag_year_stats">
+                    user_tag_year_stats
+                    <button class="collapse-btn" onclick="toggleTable('target-user_tag_year_stats-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="table-body" id="target-user_tag_year_stats-78dfa12f-body">
+            <div class="column-item" id="target-user_tag_year_stats-78dfa12f-col-0" data-table="user_tag_year_stats" data-column="owner_user_id">owner_user_id</div><div class="column-item" id="target-user_tag_year_stats-78dfa12f-col-1" data-table="user_tag_year_stats" data-column="display_name">display_name</div><div class="column-item" id="target-user_tag_year_stats-78dfa12f-col-2" data-table="user_tag_year_stats" data-column="year">year</div><div class="column-item" id="target-user_tag_year_stats-78dfa12f-col-3" data-table="user_tag_year_stats" data-column="tag_name">tag_name</div><div class="column-item" id="target-user_tag_year_stats-78dfa12f-col-4" data-table="user_tag_year_stats" data-column="questions_in_tag_year">questions_in_tag_year</div>
+                    <div class="resize-handle"></div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-expression" id="transform-rank_tags_by_year-78dfa12f" 
+                 style="left: 4600px; top: 80px; display: none;" 
+                 data-original-x="4600" data-original-y="80" 
+                 data-transform-type="EXPRESSION"
+                 data-transform-id="rank_tags_by_year"
+                 data-inputs='["user_tag_year_stats"]'
+                 data-outputs='["filter_top_3_tags"]'
+                 data-level="13"
+                 title="Calculate row number for each user and year, ordered by question count using ROW_NUMBER window function.\nColumn: owner_user_id\nColumn: year\nColumn: questions_in_tag_year" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">⚙️</span>
+                    <span class="transform-type">Expression</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-rank_tags_by_year-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-rank_tags_by_year-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>ROW_NUMBER() OVER(PARTITION BY owner_user_id, year ORDER BY questions_in_tag_year DESC) AS rn</div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-filter" id="transform-filter_top_3_tags-78dfa12f" 
+                 style="left: 4950px; top: 80px; display: none;" 
+                 data-original-x="4950" data-original-y="80" 
+                 data-transform-type="FILTER"
+                 data-transform-id="filter_top_3_tags"
+                 data-inputs='["rank_tags_by_year"]'
+                 data-outputs='["project_final_columns"]'
+                 data-level="14"
+                 title="Filter results to keep only the top 3 tags per user per year.\nColumn: rn" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">🔍</span>
+                    <span class="transform-type">Filter</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-filter_top_3_tags-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-filter_top_3_tags-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>rn <= 3</div>
+                </div>
+            </div>
+            
+            <div class="transformation-box transform-expression" id="transform-project_final_columns-78dfa12f" 
+                 style="left: 5300px; top: 80px; display: none;" 
+                 data-original-x="5300" data-original-y="80" 
+                 data-transform-type="EXPRESSION"
+                 data-transform-id="project_final_columns"
+                 data-inputs='["filter_top_3_tags"]'
+                 data-outputs='["final_result"]'
+                 data-level="15"
+                 title="Final projection of columns and ordering of the result set.\nColumn: display_name\nColumn: owner_user_id\nColumn: tag_name\nColumn: year\nColumn: questions_in_tag_year" data-hidden-y="80">
+                <div class="transformation-header">
+                    <span class="transform-icon">⚙️</span>
+                    <span class="transform-type">Expression</span>
+                    <button class="collapse-btn" onclick="toggleTransformation('transform-project_final_columns-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="transformation-body" id="transform-project_final_columns-78dfa12f-body">
+                    <div class="transform-conditions"><strong>Conditions:</strong><br/>ORDER BY display_name, year DESC, questions_in_tag_year DESC</div>
+                </div>
+            </div>
+            
+            <div class="table-box end-target" id="target-final_result-78dfa12f" style="left: 5650px; top: 80px;" 
+                 data-original-x="5650" data-original-y="80" 
+                 data-table-name="final_result" data-table-type="target" data-level="16">
+                <div class="table-header" title="final_result">
+                    final_result
+                    <button class="collapse-btn" onclick="toggleTable('target-final_result-78dfa12f')" title="Collapse/Expand">−</button>
+                </div>
+                <div class="table-body" id="target-final_result-78dfa12f-body">
+            <div class="column-item" id="target-final_result-78dfa12f-col-0" data-table="final_result" data-column="display_name">display_name</div><div class="column-item" id="target-final_result-78dfa12f-col-1" data-table="final_result" data-column="owner_user_id">owner_user_id</div><div class="column-item" id="target-final_result-78dfa12f-col-2" data-table="final_result" data-column="tag_name">tag_name</div><div class="column-item" id="target-final_result-78dfa12f-col-3" data-table="final_result" data-column="year">year</div><div class="column-item" id="target-final_result-78dfa12f-col-4" data-table="final_result" data-column="questions_in_tag_year">questions_in_tag_year</div>
+                    <div class="resize-handle"></div>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+    <script>
+        
+        const mappings = [{"from_table": "bigquery-public-data.stackoverflow.posts", "from_column": "id", "to_table": "question_tags", "to_column": "question_id"}, {"from_table": "bigquery-public-data.stackoverflow.posts", "from_column": "owner_user_id", "to_table": "question_tags", "to_column": "owner_user_id"}, {"from_table": "bigquery-public-data.stackoverflow.posts", "from_column": "creation_date", "to_table": "question_tags", "to_column": "creation_date"}, {"from_table": "bigquery-public-data.stackoverflow.posts", "from_column": "score", "to_table": "question_tags", "to_column": "score"}, {"from_table": "bigquery-public-data.stackoverflow.post_history", "from_column": "text", "to_table": "question_tags", "to_column": "tags_array"}, {"from_table": "question_tags", "from_column": "owner_user_id", "to_table": "high_quality_askers", "to_column": "owner_user_id"}, {"from_table": "question_tags", "from_column": "question_id", "to_table": "high_quality_askers", "to_column": "high_score_questions"}, {"from_table": "question_tags", "from_column": "owner_user_id", "to_table": "user_tag_year_stats", "to_column": "owner_user_id"}, {"from_table": "bigquery-public-data.stackoverflow.users", "from_column": "display_name", "to_table": "user_tag_year_stats", "to_column": "display_name"}, {"from_table": "question_tags", "from_column": "creation_date", "to_table": "user_tag_year_stats", "to_column": "year"}, {"from_table": "question_tags", "from_column": "tags_array", "to_table": "user_tag_year_stats", "to_column": "tag_name"}, {"from_table": "question_tags", "from_column": "question_id", "to_table": "user_tag_year_stats", "to_column": "questions_in_tag_year"}, {"from_table": "user_tag_year_stats", "from_column": "display_name", "to_table": "final_result", "to_column": "display_name"}, {"from_table": "user_tag_year_stats", "from_column": "owner_user_id", "to_table": "final_result", "to_column": "owner_user_id"}, {"from_table": "user_tag_year_stats", "from_column": "tag_name", "to_table": "final_result", "to_column": "tag_name"}, {"from_table": "user_tag_year_stats", "from_column": "year", "to_table": "final_result", "to_column": "year"}, {"from_table": "user_tag_year_stats", "from_column": "questions_in_tag_year", "to_table": "final_result", "to_column": "questions_in_tag_year"}];
+        const transformations = [{"id": "filter_posts_questions", "type": "FILTER", "description": "Filter posts table with WHERE conditions", "columns": ["post_type_id", "owner_user_id"], "conditions": ["p.post_type_id = 1", "p.owner_user_id IS NOT NULL"], "inputs": ["bigquery-public-data.stackoverflow.posts"], "outputs": ["join_posts_with_history"], "input_columns": ["bigquery-public-data.stackoverflow.posts.id", "bigquery-public-data.stackoverflow.posts.owner_user_id", "bigquery-public-data.stackoverflow.posts.creation_date", "bigquery-public-data.stackoverflow.posts.score", "bigquery-public-data.stackoverflow.posts.post_type_id"], "output_columns": ["id", "owner_user_id", "creation_date", "score", "post_type_id"], "column_mapping": {"bigquery-public-data.stackoverflow.posts.id": "id", "bigquery-public-data.stackoverflow.posts.owner_user_id": "owner_user_id", "bigquery-public-data.stackoverflow.posts.creation_date": "creation_date", "bigquery-public-data.stackoverflow.posts.score": "score", "bigquery-public-data.stackoverflow.posts.post_type_id": "post_type_id"}}, {"id": "filter_post_history_tags", "type": "FILTER", "description": "Filter post_history table with WHERE conditions", "columns": ["post_history_type_id", "text"], "conditions": ["ph.post_history_type_id = 3", "ph.text IS NOT NULL"], "inputs": ["bigquery-public-data.stackoverflow.post_history"], "outputs": ["join_posts_with_history"], "input_columns": ["bigquery-public-data.stackoverflow.post_history.post_id", "bigquery-public-data.stackoverflow.post_history.text", "bigquery-public-data.stackoverflow.post_history.post_history_type_id"], "output_columns": ["post_id", "text", "post_history_type_id"], "column_mapping": {"bigquery-public-data.stackoverflow.post_history.post_id": "post_id", "bigquery-public-data.stackoverflow.post_history.text": "text", "bigquery-public-data.stackoverflow.post_history.post_history_type_id": "post_history_type_id"}}, {"id": "join_posts_with_history", "type": "INNER JOIN", "description": "Join filtered posts and post_history tables", "columns": ["id", "post_id"], "conditions": ["p.id = ph.post_id"], "inputs": ["filter_posts_questions", "filter_post_history_tags"], "outputs": ["create_question_tags_table"], "input_columns": ["filter_posts_questions.id", "filter_posts_questions.owner_user_id", "filter_posts_questions.creation_date", "filter_posts_questions.score", "filter_post_history_tags.post_id", "filter_post_history_tags.text"], "output_columns": ["id", "owner_user_id", "creation_date", "score", "text"], "column_mapping": {"filter_posts_questions.id": "id", "filter_posts_questions.owner_user_id": "owner_user_id", "filter_posts_questions.creation_date": "creation_date", "filter_posts_questions.score": "score", "filter_post_history_tags.text": "text"}}, {"id": "create_question_tags_table", "type": "EXPRESSION", "description": "Final projection with alias and function", "columns": ["id", "text"], "conditions": ["p.id AS question_id", "SPLIT(ph.text, ',') AS tags_array"], "inputs": ["join_posts_with_history"], "outputs": ["question_tags"], "input_columns": ["join_posts_with_history.id", "join_posts_with_history.owner_user_id", "join_posts_with_history.creation_date", "join_posts_with_history.score", "join_posts_with_history.text"], "output_columns": ["question_id", "owner_user_id", "creation_date", "score", "tags_array"], "column_mapping": {"join_posts_with_history.id": "question_id", "join_posts_with_history.owner_user_id": "owner_user_id", "join_posts_with_history.creation_date": "creation_date", "join_posts_with_history.score": "score", "join_posts_with_history.text": "tags_array"}}, {"id": "filter_high_score_questions", "type": "FILTER", "description": "Filter questions with a score greater than 5", "columns": ["score"], "conditions": ["score > 5"], "inputs": ["question_tags"], "outputs": ["aggregate_high_score_users"], "input_columns": ["question_tags.question_id", "question_tags.owner_user_id", "question_tags.score"], "output_columns": ["question_id", "owner_user_id", "score"], "column_mapping": {"question_tags.question_id": "question_id", "question_tags.owner_user_id": "owner_user_id", "question_tags.score": "score"}}, {"id": "aggregate_high_score_users", "type": "AGGREGATION", "description": "Group by user, count high-scoring questions, and filter for users with at least 5 such questions", "columns": ["owner_user_id", "question_id"], "conditions": ["GROUP BY owner_user_id", "COUNT(question_id) AS high_score_questions", "HAVING COUNT(question_id) >= 5"], "inputs": ["filter_high_score_questions"], "outputs": ["high_quality_askers"], "input_columns": ["filter_high_score_questions.question_id", "filter_high_score_questions.owner_user_id"], "output_columns": ["owner_user_id", "high_score_questions"], "column_mapping": {"filter_high_score_questions.owner_user_id": "owner_user_id", "filter_high_score_questions.question_id": "high_score_questions"}}, {"id": "join_tags_with_askers", "type": "INNER JOIN", "description": "Join question_tags with high_quality_askers to filter for relevant users", "columns": ["owner_user_id"], "conditions": ["qt.owner_user_id = hqa.owner_user_id"], "inputs": ["question_tags", "high_quality_askers"], "outputs": ["join_askers_with_users"], "input_columns": ["question_tags.owner_user_id", "question_tags.creation_date", "question_tags.question_id", "question_tags.tags_array", "high_quality_askers.owner_user_id"], "output_columns": ["owner_user_id", "creation_date", "question_id", "tags_array"], "column_mapping": {"question_tags.owner_user_id": "owner_user_id", "question_tags.creation_date": "creation_date", "question_tags.question_id": "question_id", "question_tags.tags_array": "tags_array"}}, {"id": "join_askers_with_users", "type": "INNER JOIN", "description": "Join with users table to get display names", "columns": ["owner_user_id", "id"], "conditions": ["qt.owner_user_id = u.id"], "inputs": ["join_tags_with_askers", "bigquery-public-data.stackoverflow.users"], "outputs": ["unnest_tags_array"], "input_columns": ["join_tags_with_askers.owner_user_id", "join_tags_with_askers.creation_date", "join_tags_with_askers.question_id", "join_tags_with_askers.tags_array", "bigquery-public-data.stackoverflow.users.id", "bigquery-public-data.stackoverflow.users.display_name"], "output_columns": ["owner_user_id", "creation_date", "question_id", "tags_array", "display_name"], "column_mapping": {"join_tags_with_askers.owner_user_id": "owner_user_id", "join_tags_with_askers.creation_date": "creation_date", "join_tags_with_askers.question_id": "question_id", "join_tags_with_askers.tags_array": "tags_array", "bigquery-public-data.stackoverflow.users.display_name": "display_name"}}, {"id": "unnest_tags_array", "type": "CROSS JOIN", "description": "Expand tags_array into individual rows for each tag", "columns": ["tags_array"], "conditions": ["UNNEST(qt.tags_array) AS tag"], "inputs": ["join_askers_with_users"], "outputs": ["aggregate_user_tag_stats"], "input_columns": ["join_askers_with_users.owner_user_id", "join_askers_with_users.creation_date", "join_askers_with_users.question_id", "join_askers_with_users.display_name", "join_askers_with_users.tags_array"], "output_columns": ["owner_user_id", "creation_date", "question_id", "display_name", "tag"], "column_mapping": {"join_askers_with_users.owner_user_id": "owner_user_id", "join_askers_with_users.creation_date": "creation_date", "join_askers_with_users.question_id": "question_id", "join_askers_with_users.display_name": "display_name", "join_askers_with_users.tags_array": "tag"}}, {"id": "aggregate_user_tag_stats", "type": "EXPRESSION", "description": "Final aggregation and projection to target table", "columns": ["owner_user_id", "display_name", "creation_date", "tag", "question_id"], "conditions": ["qt.owner_user_id", "u.display_name", "EXTRACT(YEAR FROM qt.creation_date) AS year", "TRIM(tag) AS tag_name", "COUNT(qt.question_id) AS questions_in_tag_year", "GROUP BY qt.owner_user_id, u.display_name, year, tag_name"], "inputs": ["unnest_tags_array"], "outputs": ["user_tag_year_stats"], "input_columns": ["unnest_tags_array.owner_user_id", "unnest_tags_array.display_name", "unnest_tags_array.creation_date", "unnest_tags_array.tag", "unnest_tags_array.question_id"], "output_columns": ["owner_user_id", "display_name", "year", "tag_name", "questions_in_tag_year"], "column_mapping": {"unnest_tags_array.owner_user_id": "owner_user_id", "unnest_tags_array.display_name": "display_name", "unnest_tags_array.creation_date": "year", "unnest_tags_array.tag": "tag_name", "unnest_tags_array.question_id": "questions_in_tag_year"}}, {"id": "rank_tags_by_year", "type": "EXPRESSION", "description": "Calculate row number for each user and year, ordered by question count using ROW_NUMBER window function.", "columns": ["owner_user_id", "year", "questions_in_tag_year"], "conditions": ["ROW_NUMBER() OVER(PARTITION BY owner_user_id, year ORDER BY questions_in_tag_year DESC) AS rn"], "inputs": ["user_tag_year_stats"], "outputs": ["filter_top_3_tags"], "input_columns": ["user_tag_year_stats.owner_user_id", "user_tag_year_stats.display_name", "user_tag_year_stats.year", "user_tag_year_stats.tag_name", "user_tag_year_stats.questions_in_tag_year"], "output_columns": ["owner_user_id", "display_name", "year", "tag_name", "questions_in_tag_year", "rn"], "column_mapping": {"user_tag_year_stats.owner_user_id": "owner_user_id", "user_tag_year_stats.display_name": "display_name", "user_tag_year_stats.year": "year", "user_tag_year_stats.tag_name": "tag_name", "user_tag_year_stats.questions_in_tag_year": "questions_in_tag_year", "user_tag_year_stats.owner_user_id, user_tag_year_stats.year, user_tag_year_stats.questions_in_tag_year": "rn"}}, {"id": "filter_top_3_tags", "type": "FILTER", "description": "Filter results to keep only the top 3 tags per user per year.", "columns": ["rn"], "conditions": ["rn <= 3"], "inputs": ["rank_tags_by_year"], "outputs": ["project_final_columns"], "input_columns": ["rank_tags_by_year.owner_user_id", "rank_tags_by_year.display_name", "rank_tags_by_year.year", "rank_tags_by_year.tag_name", "rank_tags_by_year.questions_in_tag_year", "rank_tags_by_year.rn"], "output_columns": ["owner_user_id", "display_name", "year", "tag_name", "questions_in_tag_year", "rn"], "column_mapping": {"rank_tags_by_year.owner_user_id": "owner_user_id", "rank_tags_by_year.display_name": "display_name", "rank_tags_by_year.year": "year", "rank_tags_by_year.tag_name": "tag_name", "rank_tags_by_year.questions_in_tag_year": "questions_in_tag_year", "rank_tags_by_year.rn": "rn"}}, {"id": "project_final_columns", "type": "EXPRESSION", "description": "Final projection of columns and ordering of the result set.", "columns": ["display_name", "owner_user_id", "tag_name", "year", "questions_in_tag_year"], "conditions": ["ORDER BY display_name, year DESC, questions_in_tag_year DESC"], "inputs": ["filter_top_3_tags"], "outputs": ["final_result"], "input_columns": ["filter_top_3_tags.display_name", "filter_top_3_tags.owner_user_id", "filter_top_3_tags.tag_name", "filter_top_3_tags.year", "filter_top_3_tags.questions_in_tag_year"], "output_columns": ["display_name", "owner_user_id", "tag_name", "year", "questions_in_tag_year"], "column_mapping": {"filter_top_3_tags.display_name": "display_name", "filter_top_3_tags.owner_user_id": "owner_user_id", "filter_top_3_tags.tag_name": "tag_name", "filter_top_3_tags.year": "year", "filter_top_3_tags.questions_in_tag_year": "questions_in_tag_year"}}];
+        const graphEdges = [{"from": "bigquery-public-data.stackoverflow.posts", "to": "filter_posts_questions", "type": "transformation_input"}, {"from": "filter_posts_questions", "to": "join_posts_with_history", "type": "transformation_output"}, {"from": "bigquery-public-data.stackoverflow.post_history", "to": "filter_post_history_tags", "type": "transformation_input"}, {"from": "filter_post_history_tags", "to": "join_posts_with_history", "type": "transformation_output"}, {"from": "filter_posts_questions", "to": "join_posts_with_history", "type": "transformation_input"}, {"from": "filter_post_history_tags", "to": "join_posts_with_history", "type": "transformation_input"}, {"from": "join_posts_with_history", "to": "create_question_tags_table", "type": "transformation_output"}, {"from": "join_posts_with_history", "to": "create_question_tags_table", "type": "transformation_input"}, {"from": "create_question_tags_table", "to": "question_tags", "type": "transformation_output"}, {"from": "question_tags", "to": "filter_high_score_questions", "type": "transformation_input"}, {"from": "filter_high_score_questions", "to": "aggregate_high_score_users", "type": "transformation_output"}, {"from": "filter_high_score_questions", "to": "aggregate_high_score_users", "type": "transformation_input"}, {"from": "aggregate_high_score_users", "to": "high_quality_askers", "type": "transformation_output"}, {"from": "question_tags", "to": "join_tags_with_askers", "type": "transformation_input"}, {"from": "high_quality_askers", "to": "join_tags_with_askers", "type": "transformation_input"}, {"from": "join_tags_with_askers", "to": "join_askers_with_users", "type": "transformation_output"}, {"from": "join_tags_with_askers", "to": "join_askers_with_users", "type": "transformation_input"}, {"from": "bigquery-public-data.stackoverflow.users", "to": "join_askers_with_users", "type": "transformation_input"}, {"from": "join_askers_with_users", "to": "unnest_tags_array", "type": "transformation_output"}, {"from": "join_askers_with_users", "to": "unnest_tags_array", "type": "transformation_input"}, {"from": "unnest_tags_array", "to": "aggregate_user_tag_stats", "type": "transformation_output"}, {"from": "unnest_tags_array", "to": "aggregate_user_tag_stats", "type": "transformation_input"}, {"from": "aggregate_user_tag_stats", "to": "user_tag_year_stats", "type": "transformation_output"}, {"from": "user_tag_year_stats", "to": "rank_tags_by_year", "type": "transformation_input"}, {"from": "rank_tags_by_year", "to": "filter_top_3_tags", "type": "transformation_output"}, {"from": "rank_tags_by_year", "to": "filter_top_3_tags", "type": "transformation_input"}, {"from": "filter_top_3_tags", "to": "project_final_columns", "type": "transformation_output"}, {"from": "filter_top_3_tags", "to": "project_final_columns", "type": "transformation_input"}, {"from": "project_final_columns", "to": "final_result", "type": "transformation_output"}, {"from": "bigquery-public-data.stackoverflow.posts", "to": "question_tags", "type": "mapping"}, {"from": "bigquery-public-data.stackoverflow.posts", "to": "question_tags", "type": "mapping"}, {"from": "bigquery-public-data.stackoverflow.posts", "to": "question_tags", "type": "mapping"}, {"from": "bigquery-public-data.stackoverflow.posts", "to": "question_tags", "type": "mapping"}, {"from": "bigquery-public-data.stackoverflow.post_history", "to": "question_tags", "type": "mapping"}, {"from": "question_tags", "to": "high_quality_askers", "type": "mapping"}, {"from": "question_tags", "to": "high_quality_askers", "type": "mapping"}, {"from": "question_tags", "to": "user_tag_year_stats", "type": "mapping"}, {"from": "bigquery-public-data.stackoverflow.users", "to": "user_tag_year_stats", "type": "mapping"}, {"from": "question_tags", "to": "user_tag_year_stats", "type": "mapping"}, {"from": "question_tags", "to": "user_tag_year_stats", "type": "mapping"}, {"from": "question_tags", "to": "user_tag_year_stats", "type": "mapping"}, {"from": "user_tag_year_stats", "to": "final_result", "type": "mapping"}, {"from": "user_tag_year_stats", "to": "final_result", "type": "mapping"}, {"from": "user_tag_year_stats", "to": "final_result", "type": "mapping"}, {"from": "user_tag_year_stats", "to": "final_result", "type": "mapping"}, {"from": "user_tag_year_stats", "to": "final_result", "type": "mapping"}];
+        const columnHops = [{"from": {"table": "bigquery-public-data.stackoverflow.post_history", "column": "post_history_type_id"}, "to": {"table": "join_posts_with_history", "column": "post_history_type_id"}, "via": "filter_post_history_tags"}, {"from": {"table": "bigquery-public-data.stackoverflow.post_history", "column": "text"}, "to": {"table": "join_posts_with_history", "column": "text"}, "via": "filter_post_history_tags"}, {"from": {"table": "bigquery-public-data.stackoverflow.post_history", "column": "text"}, "to": {"table": "question_tags", "column": "tags_array"}, "via": null}, {"from": {"table": "bigquery-public-data.stackoverflow.post_history", "column": "text"}, "to": {"table": "question_tags", "column": "text"}, "via": "create_question_tags_table"}, {"from": {"table": "bigquery-public-data.stackoverflow.posts", "column": "creation_date"}, "to": {"table": "question_tags", "column": "creation_date"}, "via": null}, {"from": {"table": "bigquery-public-data.stackoverflow.posts", "column": "id"}, "to": {"table": "question_tags", "column": "question_id"}, "via": null}, {"from": {"table": "bigquery-public-data.stackoverflow.posts", "column": "owner_user_id"}, "to": {"table": "join_posts_with_history", "column": "owner_user_id"}, "via": "filter_posts_questions"}, {"from": {"table": "bigquery-public-data.stackoverflow.posts", "column": "owner_user_id"}, "to": {"table": "question_tags", "column": "owner_user_id"}, "via": null}, {"from": {"table": "bigquery-public-data.stackoverflow.posts", "column": "post_type_id"}, "to": {"table": "join_posts_with_history", "column": "post_type_id"}, "via": "filter_posts_questions"}, {"from": {"table": "bigquery-public-data.stackoverflow.posts", "column": "score"}, "to": {"table": "question_tags", "column": "score"}, "via": null}, {"from": {"table": "bigquery-public-data.stackoverflow.users", "column": "display_name"}, "to": {"table": "user_tag_year_stats", "column": "display_name"}, "via": null}, {"from": {"table": "bigquery-public-data.stackoverflow.users", "column": "id"}, "to": {"table": "unnest_tags_array", "column": "id"}, "via": "join_askers_with_users"}, {"from": {"table": "bigquery-public-data.stackoverflow.users", "column": "owner_user_id"}, "to": {"table": "filter_top_3_tags", "column": "owner_user_id"}, "via": "rank_tags_by_year"}, {"from": {"table": "bigquery-public-data.stackoverflow.users", "column": "owner_user_id"}, "to": {"table": "final_result", "column": "owner_user_id"}, "via": "project_final_columns"}, {"from": {"table": "bigquery-public-data.stackoverflow.users", "column": "owner_user_id"}, "to": {"table": "unnest_tags_array", "column": "owner_user_id"}, "via": "join_askers_with_users"}, {"from": {"table": "bigquery-public-data.stackoverflow.users", "column": "owner_user_id"}, "to": {"table": "user_tag_year_stats", "column": "owner_user_id"}, "via": "aggregate_user_tag_stats"}, {"from": {"table": "filter_high_score_questions", "column": "owner_user_id"}, "to": {"table": "high_quality_askers", "column": "owner_user_id"}, "via": "aggregate_high_score_users"}, {"from": {"table": "filter_high_score_questions", "column": "owner_user_id"}, "to": {"table": "join_askers_with_users", "column": "owner_user_id"}, "via": "join_tags_with_askers"}, {"from": {"table": "filter_high_score_questions", "column": "question_id"}, "to": {"table": "high_quality_askers", "column": "question_id"}, "via": "aggregate_high_score_users"}, {"from": {"table": "filter_post_history_tags", "column": "id"}, "to": {"table": "create_question_tags_table", "column": "id"}, "via": "join_posts_with_history"}, {"from": {"table": "filter_post_history_tags", "column": "post_id"}, "to": {"table": "create_question_tags_table", "column": "post_id"}, "via": "join_posts_with_history"}, {"from": {"table": "filter_posts_questions", "column": "id"}, "to": {"table": "create_question_tags_table", "column": "id"}, "via": "join_posts_with_history"}, {"from": {"table": "filter_posts_questions", "column": "post_id"}, "to": {"table": "create_question_tags_table", "column": "post_id"}, "via": "join_posts_with_history"}, {"from": {"table": "filter_top_3_tags", "column": "display_name"}, "to": {"table": "final_result", "column": "display_name"}, "via": "project_final_columns"}, {"from": {"table": "filter_top_3_tags", "column": "owner_user_id"}, "to": {"table": "final_result", "column": "owner_user_id"}, "via": "project_final_columns"}, {"from": {"table": "filter_top_3_tags", "column": "questions_in_tag_year"}, "to": {"table": "final_result", "column": "questions_in_tag_year"}, "via": "project_final_columns"}, {"from": {"table": "filter_top_3_tags", "column": "tag_name"}, "to": {"table": "final_result", "column": "tag_name"}, "via": "project_final_columns"}, {"from": {"table": "filter_top_3_tags", "column": "year"}, "to": {"table": "final_result", "column": "year"}, "via": "project_final_columns"}, {"from": {"table": "high_quality_askers", "column": "owner_user_id"}, "to": {"table": "join_askers_with_users", "column": "owner_user_id"}, "via": "join_tags_with_askers"}, {"from": {"table": "join_askers_with_users", "column": "tags_array"}, "to": {"table": "aggregate_user_tag_stats", "column": "tags_array"}, "via": "unnest_tags_array"}, {"from": {"table": "join_posts_with_history", "column": "id"}, "to": {"table": "question_tags", "column": "id"}, "via": "create_question_tags_table"}, {"from": {"table": "join_posts_with_history", "column": "text"}, "to": {"table": "question_tags", "column": "text"}, "via": "create_question_tags_table"}, {"from": {"table": "join_tags_with_askers", "column": "id"}, "to": {"table": "unnest_tags_array", "column": "id"}, "via": "join_askers_with_users"}, {"from": {"table": "join_tags_with_askers", "column": "owner_user_id"}, "to": {"table": "filter_top_3_tags", "column": "owner_user_id"}, "via": "rank_tags_by_year"}, {"from": {"table": "join_tags_with_askers", "column": "owner_user_id"}, "to": {"table": "final_result", "column": "owner_user_id"}, "via": "project_final_columns"}, {"from": {"table": "join_tags_with_askers", "column": "owner_user_id"}, "to": {"table": "unnest_tags_array", "column": "owner_user_id"}, "via": "join_askers_with_users"}, {"from": {"table": "join_tags_with_askers", "column": "owner_user_id"}, "to": {"table": "user_tag_year_stats", "column": "owner_user_id"}, "via": "aggregate_user_tag_stats"}, {"from": {"table": "question_tags", "column": "creation_date"}, "to": {"table": "user_tag_year_stats", "column": "year"}, "via": null}, {"from": {"table": "question_tags", "column": "owner_user_id"}, "to": {"table": "high_quality_askers", "column": "owner_user_id"}, "via": null}, {"from": {"table": "question_tags", "column": "owner_user_id"}, "to": {"table": "join_askers_with_users", "column": "owner_user_id"}, "via": "join_tags_with_askers"}, {"from": {"table": "question_tags", "column": "owner_user_id"}, "to": {"table": "user_tag_year_stats", "column": "owner_user_id"}, "via": null}, {"from": {"table": "question_tags", "column": "question_id"}, "to": {"table": "high_quality_askers", "column": "high_score_questions"}, "via": null}, {"from": {"table": "question_tags", "column": "question_id"}, "to": {"table": "user_tag_year_stats", "column": "questions_in_tag_year"}, "via": null}, {"from": {"table": "question_tags", "column": "score"}, "to": {"table": "aggregate_high_score_users", "column": "score"}, "via": "filter_high_score_questions"}, {"from": {"table": "question_tags", "column": "tags_array"}, "to": {"table": "user_tag_year_stats", "column": "tag_name"}, "via": null}, {"from": {"table": "rank_tags_by_year", "column": "rn"}, "to": {"table": "project_final_columns", "column": "rn"}, "via": "filter_top_3_tags"}, {"from": {"table": "unnest_tags_array", "column": "creation_date"}, "to": {"table": "user_tag_year_stats", "column": "creation_date"}, "via": "aggregate_user_tag_stats"}, {"from": {"table": "unnest_tags_array", "column": "display_name"}, "to": {"table": "user_tag_year_stats", "column": "display_name"}, "via": "aggregate_user_tag_stats"}, {"from": {"table": "unnest_tags_array", "column": "owner_user_id"}, "to": {"table": "filter_top_3_tags", "column": "owner_user_id"}, "via": "rank_tags_by_year"}, {"from": {"table": "unnest_tags_array", "column": "owner_user_id"}, "to": {"table": "final_result", "column": "owner_user_id"}, "via": "project_final_columns"}, {"from": {"table": "unnest_tags_array", "column": "owner_user_id"}, "to": {"table": "user_tag_year_stats", "column": "owner_user_id"}, "via": "aggregate_user_tag_stats"}, {"from": {"table": "unnest_tags_array", "column": "question_id"}, "to": {"table": "user_tag_year_stats", "column": "question_id"}, "via": "aggregate_user_tag_stats"}, {"from": {"table": "unnest_tags_array", "column": "tag"}, "to": {"table": "user_tag_year_stats", "column": "tag"}, "via": "aggregate_user_tag_stats"}, {"from": {"table": "user_tag_year_stats", "column": "display_name"}, "to": {"table": "final_result", "column": "display_name"}, "via": null}, {"from": {"table": "user_tag_year_stats", "column": "owner_user_id"}, "to": {"table": "filter_top_3_tags", "column": "owner_user_id"}, "via": "rank_tags_by_year"}, {"from": {"table": "user_tag_year_stats", "column": "owner_user_id"}, "to": {"table": "final_result", "column": "owner_user_id"}, "via": null}, {"from": {"table": "user_tag_year_stats", "column": "owner_user_id"}, "to": {"table": "final_result", "column": "owner_user_id"}, "via": "project_final_columns"}, {"from": {"table": "user_tag_year_stats", "column": "questions_in_tag_year"}, "to": {"table": "filter_top_3_tags", "column": "questions_in_tag_year"}, "via": "rank_tags_by_year"}, {"from": {"table": "user_tag_year_stats", "column": "questions_in_tag_year"}, "to": {"table": "final_result", "column": "questions_in_tag_year"}, "via": null}, {"from": {"table": "user_tag_year_stats", "column": "questions_in_tag_year"}, "to": {"table": "final_result", "column": "questions_in_tag_year"}, "via": "project_final_columns"}, {"from": {"table": "user_tag_year_stats", "column": "tag_name"}, "to": {"table": "final_result", "column": "tag_name"}, "via": null}, {"from": {"table": "user_tag_year_stats", "column": "year"}, "to": {"table": "filter_top_3_tags", "column": "year"}, "via": "rank_tags_by_year"}, {"from": {"table": "user_tag_year_stats", "column": "year"}, "to": {"table": "final_result", "column": "year"}, "via": null}, {"from": {"table": "user_tag_year_stats", "column": "year"}, "to": {"table": "final_result", "column": "year"}, "via": "project_final_columns"}];
+        const vizId = '78dfa12f';
+        let collapsedTables = new Set();
+        let isDragging = false;
+        let dragElement = null;
+        let dragOffset = { x: 0, y: 0 };
+        
+        // Resize functionality
+        let isResizing = false;
+        let resizeElement = null;
+        let initialHeight = 0;
+        let startY = 0;
+        
+        // Mode management
+        let currentMode = 'select';
+        let currentZoom = 0.5;
+        let panOffset = { x: 0, y: 0 };
+        const minZoom = 0.25;
+        const maxZoom = 3.0;
+        const zoomStep = 0.25;
+        
+        // Transformation visibility
+        let transformationsVisible = false;
+        
+        // Pan functionality
+        let isPanning = false;
+        let panStart = { x: 0, y: 0 };
+        let lastPanOffset = { x: 0, y: 0 };
+        
+        // Robustly initialise after layout is settled.
+        // We use both DOMContentLoaded AND window.load so that the iframe / Streamlit
+        // wrapper scenario (which delays paint) is also covered.
+        function _initViz() {
+            setupEnhancedInteractivity();
+            bindColumnHover();
+            
+            // Step 1 – hide transforms, set button states
+            expandAllTables();
+            collapseAllTransformations();
+            transformsCollapsed = true;
+            const tcBtn = document.getElementById('toggle-transforms-btn-collapse');
+            if (tcBtn) tcBtn.textContent = 'Expand Transforms';
+            
+            // Step 2 – compact reposition, then multi-stage arrow redraw
+            repositionNodes(300, false);
+            updateContainerSize();
+            applyTransform();  // Apply initial zoom (currentZoom=0.5) so 50% is reflected visually
+            
+            // Draw arrows in three staggered passes to handle slow-rendering iframes
+            function _redraw() {
+                updateContainerSize();
+                updateArrows();
+            }
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    _redraw();
+                    setTimeout(_redraw, 150);
+                    setTimeout(_redraw, 500);
+                });
+            });
+        }
+        
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', _initViz);
+        } else {
+            _initViz();  // already parsed (e.g. injected via innerHTML)
+        }
+        // Extra safety pass once all resources (fonts, imgs) are loaded
+        window.addEventListener('load', () => setTimeout(() => { updateContainerSize(); updateArrows(); }, 100));
+        
+        function nodeElement(nodeId) {
+            // Try transformation first
+            let candidates = document.querySelectorAll(`[data-transform-id="${nodeId}"]`);
+            if (candidates.length) return candidates[0];
+            
+            // Try table by name - return the table box itself, not just the header
+            candidates = document.querySelectorAll(`[data-table-name="${nodeId}"]`);
+            if (candidates.length) return candidates[0];
+            return null;
+        }
+        
+    function drawArrows() {
+            const svg = document.getElementById('arrows-78dfa12f');
+            const container = document.getElementById('lineage-78dfa12f');
+            if (!svg || !container) return;
+            
+            // Update SVG size to match container's actual size
+            svg.style.width = container.scrollWidth + 'px';
+            svg.style.height = container.scrollHeight + 'px';
+            svg.setAttribute('viewBox', `0 0 ${container.scrollWidth} ${container.scrollHeight}`);
+            
+            // Remove all arrows and redraw
+            const existing = svg.querySelectorAll('.arrow-path');
+            existing.forEach(a => a.remove());
+
+            if (transformationsVisible) {
+                // Normal mode: show only transformation connections (no direct mapping connections)
+                graphEdges.forEach(edge => {
+                    if (edge.type === 'transformation_input' || edge.type === 'transformation_output') {
+                        const fromEl = nodeElement(edge.from);
+                        const toEl = nodeElement(edge.to);
+                        if (fromEl && toEl) {
+                            drawArrow(fromEl, toEl, svg, false, edge.from, edge.to);
+                        }
+                    }
+                });
+            } else {
+                // Simplified mode: show only direct mapping connections (source to target)
+                graphEdges.forEach(edge => {
+                    if (edge.type === 'mapping') {
+                        const fromEl = nodeElement(edge.from);
+                        const toEl = nodeElement(edge.to);
+                        if (fromEl && toEl) {
+                            drawArrow(fromEl, toEl, svg, false, edge.from, edge.to);
+                        }
+                    }
+                });
+            }
+        }
+        
+        function drawArrow(fromElement, toElement, svg, isHighlighted = false, fromId = '', toId = '') {
+            // Read position from style.left/top directly – these are the values WE set via
+            // repositionNodes/drag, and they are available synchronously without waiting for a
+            // browser paint cycle.  offsetLeft would return stale values if called immediately
+            // after a style.left change (before the browser reflows).
+            const fromLeft = parseFloat(fromElement.style.left);
+            const fromTop  = parseFloat(fromElement.style.top);
+            const toLeft   = parseFloat(toElement.style.left);
+            const toTop    = parseFloat(toElement.style.top);
+            
+            // Force a synchronous reflow so offsetWidth/offsetHeight are accurate
+            void fromElement.offsetWidth;
+            void toElement.offsetWidth;
+            
+            const fromX = fromLeft + fromElement.offsetWidth;
+            const fromY = fromTop  + fromElement.offsetHeight / 2;
+            const toX   = toLeft;
+            const toY   = toTop   + toElement.offsetHeight / 2;
+            
+            // Create curved path for better visual appeal
+            const deltaX = Math.abs(toX - fromX);
+            const curve = Math.min(deltaX * 0.4, 100); // Adjust curve based on distance
+            
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            const pathData = `M ${fromX} ${fromY} C ${fromX + curve} ${fromY}, ${toX - curve} ${toY}, ${toX} ${toY}`;
+            
+            path.setAttribute('d', pathData);
+            path.setAttribute('class', isHighlighted ? 'arrow-path highlighted' : 'arrow-path');
+            path.setAttribute('marker-end', isHighlighted ? 'url(#arrowhead-highlighted-78dfa12f)' : 'url(#arrowhead-78dfa12f)');
+            if (fromId) path.setAttribute('data-from', fromId);
+            if (toId) path.setAttribute('data-to', toId);
+            
+            svg.appendChild(path);
+        }
+        
+        function updateArrows() {
+            drawArrows();
+        }
+        
+        function setupEnhancedInteractivity() {
+            // Table dragging
+            document.querySelectorAll('.table-box').forEach(table => {
+                table.addEventListener('mousedown', startDrag);
+            });
+            
+            // Transformation dragging
+            document.querySelectorAll('.transformation-box').forEach(transform => {
+                transform.addEventListener('mousedown', startDrag);
+            });
+            
+            // Table resizing
+            document.querySelectorAll('.resize-handle').forEach(handle => {
+                handle.addEventListener('mousedown', startResize);
+            });
+            
+            document.addEventListener('mousemove', handleMouseMove);
+            document.addEventListener('mouseup', handleMouseUp);
+            
+            // Pan functionality
+            const wrapper = document.getElementById('lineage-wrapper-78dfa12f');
+            wrapper.addEventListener('mousedown', startPan);
+            wrapper.addEventListener('mousemove', pan);
+            wrapper.addEventListener('mouseup', endPan);
+            wrapper.addEventListener('mouseleave', endPan);
+            
+            // Window resize handler to update arrows
+            window.addEventListener('resize', function() {
+                setTimeout(updateArrows, 100);
+            });
+        }
+        
+        function startDrag(e) {
+            if (currentMode !== 'select') return;
+            if (e.target.classList.contains('resize-handle')) return; // Don't drag when clicking resize handle
+            
+            e.preventDefault();
+            isDragging = true;
+            dragElement = e.currentTarget;
+            dragElement.classList.add('dragging');
+            
+            const rect = dragElement.getBoundingClientRect();
+            const containerRect = document.getElementById('lineage-78dfa12f').getBoundingClientRect();
+            
+            dragOffset.x = e.clientX - rect.left;
+            dragOffset.y = e.clientY - rect.top;
+        }
+        
+        function startResize(e) {
+            if (currentMode !== 'select') return;
+            
+            e.preventDefault();
+            e.stopPropagation(); // Prevent triggering drag on parent
+            
+            isResizing = true;
+            resizeElement = e.target.closest('.table-box');
+            if (!resizeElement) return;
+            
+            resizeElement.classList.add('resizing');
+            
+            const tableBody = resizeElement.querySelector('.table-body');
+            initialHeight = tableBody.offsetHeight;
+            startY = e.clientY;
+        }
+        
+        function handleMouseMove(e) {
+            if (isResizing) {
+                resize(e);
+            } else if (isDragging) {
+                drag(e);
+            }
+        }
+        
+        function handleMouseUp(e) {
+            if (isResizing) {
+                endResize();
+            } else if (isDragging) {
+                endDrag();
+            }
+        }
+        
+        function resize(e) {
+            if (!isResizing || !resizeElement) return;
+            
+            e.preventDefault();
+            const deltaY = e.clientY - startY;
+            const newHeight = Math.max(60, Math.min(600, initialHeight + deltaY)); // Min 60px, max 600px
+            
+            const tableBody = resizeElement.querySelector('.table-body');
+            tableBody.style.maxHeight = newHeight + 'px';
+            
+            updateArrows();
+        }
+        
+        function endResize() {
+            if (isResizing && resizeElement) {
+                resizeElement.classList.remove('resizing');
+            }
+            isResizing = false;
+            resizeElement = null;
+        }
+        
+        function drag(e) {
+            if (!isDragging || !dragElement || currentMode !== 'select') return;
+            
+            e.preventDefault();
+            const containerRect = document.getElementById('lineage-78dfa12f').getBoundingClientRect();
+            
+            const newX = e.clientX - containerRect.left - dragOffset.x;
+            const newY = e.clientY - containerRect.top - dragOffset.y;
+            
+            dragElement.style.left = Math.max(0, newX) + 'px';
+            dragElement.style.top = Math.max(0, newY) + 'px';
+            
+            updateArrows();
+        }
+        
+        function endDrag() {
+            if (isDragging && dragElement) {
+                dragElement.classList.remove('dragging');
+            }
+            isDragging = false;
+            dragElement = null;
+        }
+        
+        function startPan(e) {
+            if (currentMode !== 'pan') return;
+            
+            isPanning = true;
+            panStart.x = e.clientX;
+            panStart.y = e.clientY;
+            lastPanOffset.x = panOffset.x;
+            lastPanOffset.y = panOffset.y;
+            
+            const wrapper = document.getElementById('lineage-wrapper-78dfa12f');
+            wrapper.classList.add('panning');
+        }
+        
+        function pan(e) {
+            if (!isPanning || currentMode !== 'pan') return;
+            
+            const deltaX = e.clientX - panStart.x;
+            const deltaY = e.clientY - panStart.y;
+            
+            panOffset.x = lastPanOffset.x + deltaX;
+            panOffset.y = lastPanOffset.y + deltaY;
+            
+            applyTransform();
+        }
+        
+        function endPan() {
+            if (isPanning) {
+                const wrapper = document.getElementById('lineage-wrapper-78dfa12f');
+                wrapper.classList.remove('panning');
+            }
+            isPanning = false;
+        }
+        
+        function setSelectMode() {
+            currentMode = 'select';
+            const wrapper = document.getElementById('lineage-wrapper-78dfa12f');
+            const selectBtn = document.getElementById('select-btn');
+            const panBtn = document.getElementById('pan-btn');
+            
+            selectBtn.classList.add('active');
+            panBtn.classList.remove('active');
+            wrapper.classList.remove('pan-mode');
+            wrapper.style.cursor = 'default';
+            
+            document.querySelectorAll('.table-box').forEach(table => {
+                table.style.pointerEvents = 'auto';
+            });
+            document.querySelectorAll('.transformation-box').forEach(transform => {
+                transform.style.pointerEvents = 'auto';
+            });
+            document.querySelectorAll('.resize-handle').forEach(handle => {
+                handle.style.pointerEvents = 'auto';
+            });
+        }
+        
+        function setPanMode() {
+            currentMode = 'pan';
+            const wrapper = document.getElementById('lineage-wrapper-78dfa12f');
+            const selectBtn = document.getElementById('select-btn');
+            const panBtn = document.getElementById('pan-btn');
+            
+            panBtn.classList.add('active');
+            selectBtn.classList.remove('active');
+            wrapper.classList.add('pan-mode');
+            wrapper.style.cursor = 'move';
+            
+            document.querySelectorAll('.table-box').forEach(table => {
+                table.style.pointerEvents = 'none';
+            });
+            document.querySelectorAll('.transformation-box').forEach(transform => {
+                transform.style.pointerEvents = 'none';
+            });
+            document.querySelectorAll('.resize-handle').forEach(handle => {
+                handle.style.pointerEvents = 'none';
+            });
+        }
+        
+        function updateZoomLevel() {
+            const zoomPercentage = Math.round(currentZoom * 100);
+            document.getElementById('zoom-level').textContent = zoomPercentage + '%';
+        }
+        
+        function applyTransform() {
+            const container = document.getElementById('lineage-78dfa12f');
+            container.style.transform = `translate(${panOffset.x}px, ${panOffset.y}px) scale(${currentZoom})`;
+            updateContainerSize();
+            requestAnimationFrame(updateArrows);
+        }
+        
+        function updateContainerSize() {
+            const container = document.getElementById('lineage-78dfa12f');
+            const wrapper = document.getElementById('lineage-wrapper-78dfa12f');
+            
+            let maxX = 0;
+            let maxY = 0;
+            let minX = 0;
+            let minY = 0;
+            
+            document.querySelectorAll('.table-box, .transformation-box').forEach(element => {
+                const left = parseInt(element.style.left) || 0;
+                const top = parseInt(element.style.top) || 0;
+                const width = element.offsetWidth;
+                const height = element.offsetHeight;
+                
+                maxX = Math.max(maxX, left + width);
+                maxY = Math.max(maxY, top + height);
+                minX = Math.min(minX, left);
+                minY = Math.min(minY, top);
+            });
+            
+            const padding = 100;
+            const baseWidth = Math.max(1700, (maxX - minX + padding * 2));
+            const baseHeight = Math.max(800, (maxY - minY + padding * 2));
+            
+            container.style.width = baseWidth + 'px';
+            container.style.height = baseHeight + 'px';
+            
+            const svg = document.getElementById('arrows-78dfa12f');
+            svg.style.width = baseWidth + 'px';
+            svg.style.height = baseHeight + 'px';
+            svg.setAttribute('width', baseWidth);
+            svg.setAttribute('height', baseHeight);
+            svg.setAttribute('viewBox', `0 0 ${baseWidth} ${baseHeight}`);
+        }
+        
+        function zoomIn() {
+            if (currentZoom < maxZoom) {
+                currentZoom = Math.min(maxZoom, currentZoom + zoomStep);
+                updateZoomLevel();
+                applyTransform();
+                // Ensure connections are updated immediately
+                setTimeout(updateArrows, 10);
+            }
+        }
+        
+        function zoomOut() {
+            if (currentZoom > minZoom) {
+                currentZoom = Math.max(minZoom, currentZoom - zoomStep);
+                updateZoomLevel();
+                applyTransform();
+                // Ensure connections are updated immediately
+                setTimeout(updateArrows, 10);
+            }
+        }
+        
+        function resetLayout() {
+            // Reset zoom and pan
+            currentZoom = 1.0;
+            panOffset = { x: 0, y: 0 };
+            updateZoomLevel();
+            applyTransform();
+            
+            // Reset all nodes to their original calculated positions
+            const allNodes = document.querySelectorAll('.table-box, .transformation-box');
+            allNodes.forEach(node => {
+                const originalX = node.dataset.originalX;
+                const originalY = node.dataset.originalY;
+                if (originalX && originalY) {
+                    node.style.left = originalX + 'px';
+                    node.style.top = originalY + 'px';
+                }
+            });
+            
+            const wrapper = document.getElementById('lineage-wrapper-78dfa12f');
+            wrapper.scrollLeft = 0;
+            wrapper.scrollTop = 0;
+            
+            // Restore initial state: tables expanded, transforms OFF (hidden)
+            expandAllTables();
+            collapseAllTransformations();
+            
+            // Hide transforms and restore compact layout (matches launch state)
+            transformationsVisible = false;
+            document.querySelectorAll('.transformation-box').forEach(t => t.style.display = 'none');
+            const toggleBtn = document.getElementById('toggle-transforms-btn');
+            if (toggleBtn) toggleBtn.textContent = '🔧 Show Transforms';
+            
+            tablesCollapsed = false;
+            transformsCollapsed = true;
+            const tcBtn = document.getElementById('toggle-tables-btn');
+            if (tcBtn) tcBtn.textContent = 'Collapse Tables';
+            const trBtn = document.getElementById('toggle-transforms-btn-collapse');
+            if (trBtn) trBtn.textContent = 'Expand Transforms';
+            
+            // Apply compact repositioning (same as launch)
+            repositionNodes(300, false);
+            setTimeout(() => { updateArrows(); updateContainerSize(); }, 50);
+        }
+        
+        function toggleTable(tableId) {
+            const tableBody = document.getElementById(tableId + '-body');
+            const button = document.querySelector(`#${tableId} .collapse-btn`);
+            
+            if (tableBody.classList.contains('collapsed')) {
+                tableBody.classList.remove('collapsed');
+                button.textContent = '−';
+                button.title = 'Collapse';
+                collapsedTables.delete(tableId);
+            } else {
+                tableBody.classList.add('collapsed');
+                button.textContent = '+';
+                button.title = 'Expand';
+                collapsedTables.add(tableId);
+            }
+            
+            setTimeout(() => {
+                updateArrows();
+                updateContainerSize();
+            }, 100);
+        }
+        
+        function toggleTransformation(transformId) {
+            const transformBody = document.getElementById(transformId + '-body');
+            const button = document.querySelector(`#${transformId} .collapse-btn`);
+            
+            if (transformBody.classList.contains('collapsed')) {
+                transformBody.classList.remove('collapsed');
+                button.textContent = '−';
+                button.title = 'Collapse';
+            } else {
+                transformBody.classList.add('collapsed');
+                button.textContent = '+';
+                button.title = 'Expand';
+            }
+            
+            setTimeout(() => {
+                updateArrows();
+                updateContainerSize();
+            }, 100);
+        }
+
+        // ---------- Column Hover Lineage Highlighting ----------
+        function bindColumnHover() {
+            document.querySelectorAll('.column-item').forEach(el => {
+                el.addEventListener('mouseenter', () => {
+                    const tbl = el.dataset.table; const col = el.dataset.column;
+                    highlightLineage(tbl, col);
+                });
+                el.addEventListener('mouseleave', clearHighlights);
+            });
+        }
+
+        function clearHighlights() {
+            document.querySelectorAll('.column-item').forEach(e => e.classList.remove('highlighted'));
+            document.querySelectorAll('.table-box, .transformation-box').forEach(e => e.classList.remove('node-highlight','dimmed'));
+            document.querySelectorAll('.arrows-svg .arrow-path').forEach(e => e.classList.remove('highlighted','dimmed'));
+        }
+
+        function highlightLineage(tableName, columnName) {
+            console.log('Highlighting lineage for:', tableName, columnName);
+            console.log('Available column hops:', columnHops);
+            
+            // Build adjacency forward and reverse from column hops
+            const forward = new Map();
+            const reverse = new Map();
+            const key = (t,c) => t + '|' + c;
+            const add = (map, k, v) => { if (!map.has(k)) map.set(k, []); map.get(k).push(v); };
+            columnHops.forEach(h => {
+                const f = key(h.from.table, h.from.column);
+                const t = key(h.to.table, h.to.column);
+                add(forward, f, h);
+                add(reverse, t, h);
+            });
+
+            // BFS forward and backward from the clicked column
+            const visited = new Set();
+            const nodes = new Set();
+            const transforms = new Set();
+            const edgePairs = new Set();
+
+            const fq = [key(tableName, columnName)];
+            const rq = [key(tableName, columnName)];
+            visited.add(key(tableName, columnName));
+            nodes.add(tableName);
+
+            // Forward traversal
+            while (fq.length > 0) {
+                const curr = fq.shift();
+                const hops = forward.get(curr) || [];
+                hops.forEach(h => {
+                    if (h.via) { transforms.add(h.via); }
+                    nodes.add(h.to.table);
+                    if (h.from.table !== h.to.table) {
+                        edgePairs.add(h.from.table + '->' + h.to.table);
+                    }
+                    const next = key(h.to.table, h.to.column);
+                    if (!visited.has(next)) { 
+                        visited.add(next); 
+                        fq.push(next);
+                        console.log('Added to forward queue:', next);
+                    }
+                });
+            }
+
+            // Reverse traversal
+            while (rq.length > 0) {
+                const curr = rq.shift();
+                const hops = reverse.get(curr) || [];
+                hops.forEach(h => {
+                    if (h.via) { transforms.add(h.via); }
+                    nodes.add(h.from.table);
+                    if (h.from.table !== h.to.table) {
+                        edgePairs.add(h.from.table + '->' + h.to.table);
+                    }
+                    const prev = key(h.from.table, h.from.column);
+                    if (!visited.has(prev)) { 
+                        visited.add(prev); 
+                        rq.push(prev);
+                        console.log('Added to reverse queue:', prev);
+                    }
+                });
+            }
+
+            console.log('Final visited columns:', Array.from(visited));
+            console.log('Final nodes:', Array.from(nodes));
+            console.log('Final transforms:', Array.from(transforms));
+
+            // Highlight matching columns
+            visited.forEach(k => {
+                const parts = k.split('|');
+                const t = parts[0]; const c = parts[1];
+                const elements = document.querySelectorAll(`.column-item[data-table="${t}"][data-column="${c}"]`);
+                elements.forEach(el => {
+                    el.classList.add('highlighted');
+                    console.log('Highlighted column:', t, c);
+                });
+            });
+
+            // Dim all nodes/edges first
+            document.querySelectorAll('.table-box, .transformation-box').forEach(e => e.classList.add('dimmed'));
+            document.querySelectorAll('.arrows-svg .arrow-path').forEach(e => e.classList.add('dimmed'));
+
+            // Highlight nodes
+            nodes.forEach(n => { const el = nodeElement(n); if (el) el.classList.add('node-highlight'); if (el) el.classList.remove('dimmed'); });
+            transforms.forEach(t => { const el = nodeElement(t); if (el) el.classList.add('node-highlight'); if (el) el.classList.remove('dimmed'); });
+
+            // Highlight edges
+            const svg = document.getElementById('arrows-78dfa12f');
+            const all = svg.querySelectorAll('.arrow-path');
+            all.forEach(p => {
+                const pair = p.getAttribute('data-from') + '->' + p.getAttribute('data-to');
+                if (edgePairs.has(pair)) {
+                    p.classList.add('highlighted');
+                    p.classList.remove('dimmed');
+                }
+            });
+        }
+        
+        function collapseAllTables() {
+            document.querySelectorAll('.table-box').forEach(table => {
+                const tableId = table.id;
+                const tableBody = document.getElementById(tableId + '-body');
+                const button = table.querySelector('.collapse-btn');
+                if (tableBody && !tableBody.classList.contains('collapsed')) {
+                    tableBody.classList.add('collapsed');
+                    if (button) {
+                        button.textContent = '+';
+                        button.title = 'Expand';
+                    }
+                    collapsedTables.add(tableId);
+                }
+            });
+            setTimeout(() => {
+                updateArrows();
+                updateContainerSize();
+            }, 100);
+        }
+        
+        function expandAllTables() {
+            document.querySelectorAll('.table-box').forEach(table => {
+                const tableId = table.id;
+                const tableBody = document.getElementById(tableId + '-body');
+                const button = table.querySelector('.collapse-btn');
+                if (tableBody && tableBody.classList.contains('collapsed')) {
+                    tableBody.classList.remove('collapsed');
+                    if (button) {
+                        button.textContent = '−';
+                        button.title = 'Collapse';
+                    }
+                    collapsedTables.delete(tableId);
+                }
+            });
+            setTimeout(() => {
+                updateArrows();
+                updateContainerSize();
+            }, 100);
+        }
+
+        function collapseAllTransformations() {
+            document.querySelectorAll('.transformation-box').forEach(transform => {
+                const transformId = transform.id;
+                const transformBody = document.getElementById(transformId + '-body');
+                const button = transform.querySelector('.collapse-btn');
+                if (transformBody && !transformBody.classList.contains('collapsed')) {
+                    transformBody.classList.add('collapsed');
+                    if (button) {
+                        button.textContent = '+';
+                        button.title = 'Expand';
+                    }
+                }
+            });
+            setTimeout(() => {
+                updateArrows();
+                updateContainerSize();
+            }, 100);
+        }
+
+        function expandAllTransformations() {
+            document.querySelectorAll('.transformation-box').forEach(transform => {
+                const transformId = transform.id;
+                const transformBody = document.getElementById(transformId + '-body');
+                const button = transform.querySelector('.collapse-btn');
+                if (transformBody && transformBody.classList.contains('collapsed')) {
+                    transformBody.classList.remove('collapsed');
+                    if (button) {
+                        button.textContent = '−';
+                        button.title = 'Collapse';
+                    }
+                }
+            });
+            setTimeout(() => {
+                updateArrows();
+                updateContainerSize();
+            }, 100);
+        }
+
+        // Toggle functions for the new buttons
+        let tablesCollapsed = false;
+        let transformsCollapsed = false;
+
+        function toggleTables() {
+            const btn = document.getElementById('toggle-tables-btn');
+            if (tablesCollapsed) {
+                expandAllTables();
+                btn.textContent = 'Collapse Tables';
+                tablesCollapsed = false;
+            } else {
+                collapseAllTables();
+                btn.textContent = 'Expand Tables';
+                tablesCollapsed = true;
+            }
+        }
+
+        function toggleTransforms() {
+            const btn = document.getElementById('toggle-transforms-btn-collapse');
+            if (transformsCollapsed) {
+                expandAllTransformations();
+                btn.textContent = 'Collapse Transforms';
+                transformsCollapsed = false;
+            } else {
+                collapseAllTransformations();
+                btn.textContent = 'Expand Transforms';
+                transformsCollapsed = true;
+            }
+        }
+        
+        function toggleTransformationsView() {
+            transformationsVisible = !transformationsVisible;
+            const toggleBtn = document.getElementById('toggle-transforms-btn');
+            const transforms = document.querySelectorAll('.transformation-box');
+            
+            const normalLevelWidth = 350;
+            const compactLevelWidth = 300;
+            
+            if (transformationsVisible) {
+                // Make transforms visible first, then reposition after layout settles
+                transforms.forEach(t => { t.style.display = 'block'; });
+                toggleBtn.textContent = '🔧 Hide Transforms';
+                // Double rAF ensures browser has fully laid out elements before arrow redraw
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        repositionNodes(normalLevelWidth, true);
+                        updateContainerSize();
+                        updateArrows();
+                    });
+                });
+            } else {
+                // Reposition first, then hide (avoids jump)
+                repositionNodes(compactLevelWidth, false);
+                transforms.forEach(t => { t.style.display = 'none'; });
+                toggleBtn.textContent = '🔧 Show Transforms';
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        updateContainerSize();
+                        updateArrows();
+                    });
+                });
+            }
+        }
+        
+        function repositionNodes(levelWidth, showTransforms) {
+            // Get all nodes and their original levels
+            const allNodes = document.querySelectorAll('.table-box, .transformation-box');
+            const nodeData = [];
+            
+            // Collect node data
+            allNodes.forEach(node => {
+                const level = parseInt(node.getAttribute('data-level'));
+                if (!isNaN(level)) {
+                    const isTransform = node.classList.contains('transformation-box');
+                    nodeData.push({
+                        element: node,
+                        originalLevel: level,
+                        isTransform: isTransform
+                    });
+                }
+            });
+            
+            // Calculate new positions
+            const baseX = 50;
+            
+            // Group nodes by original level
+            const nodesByLevel = {};
+            nodeData.forEach(data => {
+                if (!nodesByLevel[data.originalLevel]) {
+                    nodesByLevel[data.originalLevel] = [];
+                }
+                nodesByLevel[data.originalLevel].push(data);
+            });
+            
+            // Calculate new level positions
+            let currentVisibleLevel = 0;
+            const levelMapping = {};
+            
+            const sortedLevels = Object.keys(nodesByLevel).map(Number).sort((a, b) => a - b);
+            
+            sortedLevels.forEach(originalLevel => {
+                const levelNodes = nodesByLevel[originalLevel];
+                const hasVisibleNodes = levelNodes.some(n => !n.isTransform || showTransforms);
+                
+                if (hasVisibleNodes) {
+                    levelMapping[originalLevel] = currentVisibleLevel;
+                    currentVisibleLevel++;
+                }
+            });
+            
+            // Reposition nodes
+            nodeData.forEach(data => {
+                const newLevel = levelMapping[data.originalLevel];
+                if (newLevel !== undefined) {
+                    const newX = baseX + (newLevel * levelWidth);
+                    data.element.style.left = newX + 'px';
+                }
+            });
+            // Trigger a synchronous style reflow so the new left values are committed
+            // before any caller reads offsetLeft or calls drawArrows immediately after.
+            void document.getElementById('lineage-78dfa12f') && document.getElementById('lineage-78dfa12f').offsetWidth;
+        }
+        
+        // Initialize mode/zoom UI synchronously (safe – no layout reads)
+        setSelectMode();
+        updateZoomLevel();
+        
+        // Keyboard shortcuts
+        document.addEventListener('keydown', function(e) {
+            if (e.ctrlKey || e.metaKey) {
+                if (e.key === '=' || e.key === '+') {
+                    e.preventDefault();
+                    zoomIn();
+                } else if (e.key === '-') {
+                    e.preventDefault();
+                    zoomOut();
+                } else if (e.key === '0') {
+                    e.preventDefault();
+                    resetLayout();
+                }
+            }
+        });
+        
+        // Mouse wheel zoom
+        const wrapper = document.getElementById('lineage-wrapper-78dfa12f');
+        wrapper.addEventListener('wheel', function(e) {
+            if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                if (e.deltaY < 0) {
+                    zoomIn();
+                } else {
+                    zoomOut();
+                }
+            }
+        });
+        
+    // Throttled arrow update for scroll
+        let arrowUpdateTimeout;
+        wrapper.addEventListener('scroll', function() {
+            clearTimeout(arrowUpdateTimeout);
+            arrowUpdateTimeout = setTimeout(updateArrows, 16);
+        });
+    
+    </script>
+</body>
+</html>
+    
